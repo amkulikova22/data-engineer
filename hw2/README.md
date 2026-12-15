@@ -112,17 +112,6 @@
 
 ## 5. Архитектура слоёв
 
-```mermaid
-flowchart LR
-    A[(JSONPlaceholder API)] -. source=api .-> F[sample_data/<br/>posts_DATE.json]
-    F --> S[stg.posts_raw<br/>сырые пакеты, JSONB]
-    S --> Q{check_stg<br/>DQ-проверки}
-    Q -- ok --> O[ods.posts<br/>upsert по хешу + soft delete]
-    Q -. fail .-> X[[стоп: ODS не тронут]]
-    O --> H[ods.posts_hist<br/>SCD2]
-    H --> L[meta.load_log]
-```
-
 | Слой | Назначение |
 |---|---|
 | **STG** | хранит данные «как пришли», накапливает пакеты |
@@ -134,7 +123,7 @@ flowchart LR
 
 `create_tables` → `extract` → `load_to_stg` → `check_stg` → `upsert_ods` → `apply_scd2` → `check_ods` → `finalize`
 
-Параметры запуска: `batch_date` (дата снапшота = ключ пакета) и `source` (`file` или `api`).
+Параметры запуска: `batch_date` и `source`
 
 ---
 
@@ -143,7 +132,6 @@ flowchart LR
 ```bash
 cd hw2
 cp .env.example .env        # заполнить AIRFLOW_FERNET_KEY и AIRFLOW_JWT_SECRET
-# Fernet-ключ: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 
 python scripts/make_batches.py
 
@@ -162,7 +150,7 @@ docker compose exec airflow-apiserver airflow dags trigger jsonplaceholder_incre
 docker compose exec -T postgres psql -U postgres -d etl_db -p 5432 < sql/evidence.sql
 ```
 
-Airflow UI: <http://localhost:8080> (логин и пароль из `.env`). Доступ к БД с хоста: порт `5433`.
+Airflow UI: <http://localhost:8080>. Доступ к БД с хоста: порт `5433`.
 
 ---
 
@@ -192,7 +180,7 @@ Airflow UI: <http://localhost:8080> (логин и пароль из `.env`). Д
 | SCD2 | `INSERT ... WHERE NOT EXISTS` по `(post_id, content_hash, is_deleted)` |
 | META | в `meta.load_log` растёт только `run_count` |
 
-**Подтверждение:** `evidence/01_batch_2026-12-01.txt` и `evidence/02_batch_2026-12-01_rerun.txt` — число строк в ODS и версий в истории одинаково, увеличился только `run_count`.
+**Подтверждение:** `evidence/01_batch_2026-12-01.txt` и `evidence/02_batch_2026-12-01_rerun.txt` — число строк в ODS и версий в истории одинаково, увеличился только run_count.
 
 ---
 
@@ -210,23 +198,23 @@ Airflow UI: <http://localhost:8080> (логин и пароль из `.env`). Д
 
 При нарушении выбрасывается `AirflowFailException`: задача `check_stg` получает статус **failed**, следующие задачи не запускаются, повторных попыток нет.
 
-**Демонстрация на пакете `2026-12-03`:** сработали `not_null_fields`, `unique_post_id`, `user_id_in_1_10`; в ODS строк с `batch_date = '2026-12-03'` — **0**.
+Демонстрация на пакете
 
 ![Graph View: check_stg failed](evidence/06_dq_failed_graph.jpeg)
 
 ![Лог AirflowFailException](evidence/07_dq_failed_log.jpeg)
 
-Дополнительно: `evidence/05_dq_blocked_bad_data.txt` (плохие данные не попали в ODS) и `evidence/08_dag_runs_list.jpeg` (список запусков success/failed).
+Дополнительно `evidence/05_dq_blocked_bad_data.txt`
 
 ---
 
 ## 10. Выбранные дополнения: SCD2
 
-Реализована история изменений постов в `ods.posts_hist` (SCD Type 2) на SQL внутри задач `upsert_ods` → `apply_scd2`.
+Реализована история изменений постов в `ods.posts_hist` на SQL
 
 - **Бизнес-ключ:** `post_id`.
 - **Границы версий:** `valid_from` = `batch_date` пакета, в котором зафиксировано изменение; `valid_to` = `batch_date` следующего изменения (у актуальной версии `9999-12-31`).
-- **Актуальная версия:** `is_current = true`, уникальность обеспечивает partial index `(post_id) WHERE is_current`.
+- **Актуальная версия:** `is_current = true`
 - **Изменение атрибутов:** старая версия закрывается, добавляется новая.
 - **Удаление:** предыдущая версия закрывается и создаётся финальная версия с `is_deleted = true`.
 - **Повтор без лишних версий:** новая версия не вставляется, если уже есть версия с тем же `content_hash` и `is_deleted`.
