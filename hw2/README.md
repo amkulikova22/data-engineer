@@ -16,7 +16,7 @@
 
 ## 2. Связь с ДЗ-1 и обоснование замены
 
-ДЗ-2 продолжает репозиторий [data-engineer](https://github.com/amkulikova22/data-engineer) и лежит в папке `hw2/`. Файлы ДЗ-1 в корне репозитория **не менялись**. Инфраструктура ДЗ-2 поднимается отдельным `docker-compose.yml`, чтобы стеки не конфликтовали:
+ДЗ-2 продолжает репозиторий и лежит в папке `hw2/`. Файлы ДЗ-1 в корне репозитория **не менялись**. Инфраструктура ДЗ-2 поднимается отдельным `docker-compose.yml`:
 
 | | ДЗ-1 | ДЗ-2 |
 |---|---|---|
@@ -37,7 +37,7 @@
 
 ## 3. Источник данных
 
-**JSONPlaceholder** — открытый фейковый REST API: `GET https://jsonplaceholder.typicode.com/posts` (100 постов).
+**JSONPlaceholder** — открытый фейковый REST API: `GET https://jsonplaceholder.typicode.com/posts`
 
 Пример записи:
 
@@ -50,10 +50,10 @@
 | Файл | Содержимое |
 |---|---|
 | `posts_2026-12-01.json` | исходный срез, 100 постов |
-| `posts_2026-12-02.json` | 2 обновления (посты 1 и 2), 1 удаление (пост 100), 1 вставка (пост 101) |
-| `posts_2026-12-03.json` | намеренно «битый» пакет: NULL, дубликат `id`, недопустимый `userId` |
+| `posts_2026-12-02.json` | 2 обновления, 1 удаление, 1 вставка  |
+| `posts_2026-12-03.json` | намеренно битый пакет: NULL, дубликат `id`, недопустимый `userId` |
 
-Генератор: `scripts/make_batches.py`. Файлы уже закоммичены, генератор нужен только для пересоздания.
+Генератор: `scripts/make_batches.py`. Файлы уже закоммичены, генератор нужен только для пересоздания
 
 ---
 
@@ -69,9 +69,9 @@
 | `source_file` | TEXT | имя входного файла |
 | `loaded_at` | TIMESTAMPTZ | время загрузки |
 
-**Гранулярность:** одна строка = одна исходная запись одного пакета. **Ключ:** `(batch_date, record_no)`.
+**Гранулярность:** одна строка - одна исходная запись одного пакета. **Ключ:** `(batch_date, record_no)`.
 
-### `ods.posts` — очищенный слой (актуальное состояние)
+### `ods.posts` — очищенный слой
 
 | Поле | Тип | Описание |
 |---|---|---|
@@ -83,7 +83,7 @@
 | `batch_date` | DATE | пакет последнего изменения |
 | `updated_at` | TIMESTAMPTZ | время обновления |
 
-**Гранулярность:** одна строка = один пост (текущая версия). **Ключ:** `post_id`.
+**Гранулярность:** одна строка - один пост. **Ключ:** `post_id`.
 
 ### `ods.posts_hist` — история изменений (SCD2)
 
@@ -95,7 +95,7 @@
 | `is_current` | BOOLEAN | флаг актуальной версии |
 | `is_deleted` | BOOLEAN | состояние на момент версии |
 
-**Гранулярность:** одна строка = одна версия поста. **Ключ:** `(post_id, valid_from)`; уникальный partial index `(post_id) WHERE is_current`.
+**Гранулярность:** одна строка - одна версия поста. **Ключ:** `(post_id, valid_from)`; уникальный partial index `(post_id) WHERE is_current`.
 
 ### `meta.load_log` — журнал загрузок
 
@@ -106,7 +106,7 @@
 | `run_count` | сколько раз пакет запускался |
 | `ods_upserted`, `ods_deleted`, `hist_closed`, `hist_inserted` | метрики последнего запуска |
 
-**Гранулярность:** одна строка = один пакет.
+**Гранулярность:** одна строка - один пакет.
 
 ---
 
@@ -145,25 +145,20 @@ cd hw2
 cp .env.example .env        # заполнить AIRFLOW_FERNET_KEY и AIRFLOW_JWT_SECRET
 # Fernet-ключ: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 
-# необязательно: снапшоты уже лежат в sample_data/
 python scripts/make_batches.py
 
 docker compose up -d
 docker compose exec airflow-apiserver airflow dags unpause jsonplaceholder_incremental_etl
 
-# 1) первый пакет
 docker compose exec airflow-apiserver airflow dags trigger jsonplaceholder_incremental_etl \
   --conf '{"batch_date": "2026-12-01", "source": "file"}'
 
-# 2) инкремент: обновления, удаление, вставка
 docker compose exec airflow-apiserver airflow dags trigger jsonplaceholder_incremental_etl \
   --conf '{"batch_date": "2026-12-02", "source": "file"}'
 
-# 3) битый пакет: ожидаемо падает check_stg
 docker compose exec airflow-apiserver airflow dags trigger jsonplaceholder_incremental_etl \
   --conf '{"batch_date": "2026-12-03", "source": "file"}'
 
-# посмотреть результат в БД
 docker compose exec -T postgres psql -U postgres -d etl_db -p 5432 < sql/evidence.sql
 ```
 
@@ -175,11 +170,11 @@ Airflow UI: <http://localhost:8080> (логин и пароль из `.env`). Д
 
 **Инкрементальная загрузка по `batch_date`.** Источник отдаёт полный срез, поэтому изменения определяются сравнением хеша по бизнес-ключу `post_id`.
 
-1. **Extract** — читает `sample_data/posts_{batch_date}.json` (в режиме `api` скачивает ответ и сохраняет его в этот файл).
-2. **Load to STG** — `DELETE` строк пакета + `INSERT`, сырые записи сохраняются как JSONB.
-3. **DQ-проверки** — задача `check_stg` проверяет пакет до трансформации (раздел 9).
+1. **Extract** — читает `sample_data/posts_{batch_date}.json`
+2. **Load to STG** — `DELETE` строк пакета + `INSERT`, сырые записи сохраняются как JSONB
+3. **DQ-проверки** — задача `check_stg` проверяет пакет до трансформации
 4. **Upsert в ODS** — `INSERT ... ON CONFLICT (post_id) DO UPDATE ... WHERE content_hash IS DISTINCT FROM ...`: обновляются только изменённые строки. Записи, которых нет в пакете, помечаются `is_deleted = true`.
-5. **SCD2** — закрываются версии изменённых и удалённых записей, добавляются новые (раздел 10).
+5. **SCD2** — закрываются версии изменённых и удалённых записей, добавляются новые
 6. **Finalize** — `meta.load_log` получает статус `success` и метрики.
 
 **Опоздавшие пакеты** не затирают более новые данные: обновление применяется только при условии `t.batch_date <= EXCLUDED.batch_date`.
@@ -203,7 +198,7 @@ Airflow UI: <http://localhost:8080> (логин и пароль из `.env`). Д
 
 ## 9. Проверки качества
 
-Проверки выполняются отдельной задачей `check_stg` в слое STG, **до** переноса данных в ODS (реализовано 5 проверок):
+Проверки выполняются отдельной задачей `check_stg` в слое STG, **до** переноса данных в ODS:
 
 | Проверка | Тип | Что проверяет |
 |---|---|---|
