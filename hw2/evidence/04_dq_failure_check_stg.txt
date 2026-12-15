@@ -1,0 +1,18 @@
+
+airflow tasks command error: argument COMMAND: invalid choice: 'logs' (choose from 'clear', 'failed-deps', 'list', 'render', 'state', 'states-for-dag-run', 'test'), see help above.
+Usage: airflow tasks [-h] COMMAND ...
+
+Manage tasks
+
+Positional Arguments:
+  COMMAND
+    clear               Clear a set of task instance, as if they never ran
+    failed-deps         Returns the unmet dependencies for a task instance
+    list                List the tasks within a DAG
+    render              Render a task instance's template(s)
+    state               Get the status of a task instance
+    states-for-dag-run  Get the status of all task instances in a dag run
+    test                Test a task instance
+
+Options:
+  -h, --help            show this help message and exit

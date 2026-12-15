@@ -1,0 +1,37 @@
+=== meta.load_log
+ batch_date | status  | run_count | rows_in_batch | ods_upserted | ods_deleted | hist_closed | hist_inserted 
+------------+---------+-----------+---------------+--------------+-------------+-------------+---------------
+ 2026-12-01 | success |         5 |           100 |              |             |             |              
+ 2026-12-02 | success |         1 |           100 |              |             |             |              
+(2 rows)
+
+=== STG: строк по пакетам
+ batch_date | count 
+------------+-------
+ 2026-12-01 |   100
+ 2026-12-02 |   100
+(2 rows)
+
+=== ODS
+ total | deleted | uniq_keys 
+-------+---------+-----------
+   101 |       1 |       101
+(1 row)
+
+=== SCD2
+ versions | current | posts 
+----------+---------+-------
+      104 |     101 |   101
+(1 row)
+
+ post_id |             title              | valid_from |  valid_to  | is_current 
+---------+--------------------------------+------------+------------+------------
+       1 | sunt aut facere repellat provi | 2026-12-01 | 2026-12-02 | f
+       1 | updated title for post 1       | 2026-12-02 | 9999-12-31 | t
+       2 | qui est esse                   | 2026-12-01 | 2026-12-02 | f
+       2 | qui est esse                   | 2026-12-02 | 9999-12-31 | t
+     100 | at nam consequatur ea labore e | 2026-12-01 | 2026-12-02 | f
+     100 | at nam consequatur ea labore e | 2026-12-02 | 9999-12-31 | t
+     101 | new post 101                   | 2026-12-02 | 9999-12-31 | t
+(7 rows)
+
